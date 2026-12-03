@@ -20,4 +20,3 @@ type Dato struct {
 type Lector interface {
 	Leer(r io.Reader) ([]Dato, error)
 }
-EOF
