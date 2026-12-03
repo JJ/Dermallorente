@@ -4,7 +4,7 @@ type CodigoMunicipio string
 
 type ClaveSituacion struct {
 	Zona    CodigoMunicipio
-	Momento Momento
+	Periodo Periodo
 }
 
 type SituacionClimatica struct {
