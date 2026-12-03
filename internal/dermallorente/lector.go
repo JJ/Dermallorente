@@ -1,4 +1,3 @@
-cat > internal/dermallorente/lector.go <<'EOF'
 package dermallorente
 
 import "io"
