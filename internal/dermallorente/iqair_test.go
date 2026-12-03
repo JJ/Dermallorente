@@ -2,6 +2,8 @@ package dermallorente
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,83 +11,101 @@ import (
 	"time"
 )
 
-const respuestaCorrecta = `{"status":"success","data":{"current":{"pollution":{"ts":"2026-12-03T07:00:00.000Z","aqius":42,"mainus":"p2","aqicn":15,"maincn":"p1"}}}}`
+func cuerpoIQAir(instante string) *strings.Reader {
+	const plantilla = `{"status":"success","data":{"current":{"pollution":{"ts":%q,"aqius":42,"mainus":"p2","aqicn":15,"maincn":"p1"}}}}`
+	return strings.NewReader(fmt.Sprintf(plantilla, instante))
+}
 
-func servir(t *testing.T, manejador http.HandlerFunc) {
+func extraerError[E error](t *testing.T, err error) E {
 	t.Helper()
-	servidor := httptest.NewServer(manejador)
-	original := urlBase
-	urlBase = servidor.URL
-	t.Cleanup(func() {
-		urlBase = original
-		servidor.Close()
-	})
-}
-
-func responder(codigo int, cuerpo string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(codigo)
-		_, _ = w.Write([]byte(cuerpo))
+	var objetivo E
+	if !errors.As(err, &objetivo) {
+		t.Fatalf("error %v, debería ser %T", err, objetivo)
 	}
+	return objetivo
 }
 
-func TestActualDevuelveElIndice(t *testing.T) {
-	servir(t, func(w http.ResponseWriter, r *http.Request) {
+func momentoDeLectura(t *testing.T, instante string) Momento {
+	t.Helper()
+	lectura, err := lecturaDesde(http.StatusOK, cuerpoIQAir(instante))
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	return lectura.Momento
+}
+
+func TestActualEnviaLaConsultaYDevuelveLaLectura(t *testing.T) {
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		consulta := r.URL.Query()
 		if consulta.Get("lat") != "37.1882" || consulta.Get("lon") != "-3.6067" || consulta.Get("key") != "clave" {
 			t.Errorf("consulta inesperada: %s", r.URL.RawQuery)
 		}
-		responder(http.StatusOK, respuestaCorrecta)(w, r)
-	})
+		_, _ = w.Write([]byte(`{"status":"success","data":{"current":{"pollution":{"ts":"2026-12-03T07:00:00.000Z","aqius":42,"mainus":"p2","aqicn":15,"maincn":"p1"}}}}`))
+	}))
+	defer servidor.Close()
+	cliente := ClienteIQAir{Clave: "clave", URLBase: servidor.URL}
 
-	indice, err := Actual(context.Background(), "clave", 37.1882, -3.6067)
+	lectura, err := cliente.Actual(context.Background(), 37.1882, -3.6067)
 	if err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
-
-	if !indice.Momento.Equal(time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC)) {
-		t.Errorf("momento: %v", indice.Momento)
-	}
-	if indice.AQIUS != 42 || indice.PrincipalUS != "p2" || indice.AQICN != 15 || indice.PrincipalCN != "p1" {
-		t.Errorf("índice: %+v", indice)
-	}
-}
-
-func TestActualDevuelveErrores(t *testing.T) {
-	casos := []struct {
-		nombre   string
-		codigo   int
-		cuerpo   string
-		contiene string
-	}{
-		{"clave incorrecta", http.StatusForbidden, `{"status":"fail","data":{"message":"incorrect_api_key"}}`, "incorrect_api_key"},
-		{"respuesta que no es JSON", http.StatusServiceUnavailable, `<html>Unicorn</html>`, "503"},
-		{"momento no válido", http.StatusOK, `{"status":"success","data":{"current":{"pollution":{"ts":"ayer"}}}}`, "parsing time"},
-	}
-
-	for _, caso := range casos {
-		t.Run(caso.nombre, func(t *testing.T) {
-			servir(t, responder(caso.codigo, caso.cuerpo))
-
-			_, err := Actual(context.Background(), "clave", 1, 2)
-			if err == nil || !strings.Contains(err.Error(), caso.contiene) {
-				t.Errorf("error %v, debería contener %q", err, caso.contiene)
-			}
-		})
+	esperada := LecturaIQAir{Momento{2026, time.December, 3, 8}, 42, "p2", 15, "p1"}
+	if lectura != esperada {
+		t.Errorf("lectura %+v, esperada %+v", lectura, esperada)
 	}
 }
 
 func TestActualNoExponeLaClaveEnLosErroresDeRed(t *testing.T) {
 	servidor := httptest.NewServer(http.NotFoundHandler())
-	urlBase = servidor.URL
+	cliente := ClienteIQAir{Clave: "clave-secreta", URLBase: servidor.URL}
 	servidor.Close()
-	t.Cleanup(func() { urlBase = "https://api.airvisual.com/v2/nearest_city" })
 
-	_, err := Actual(context.Background(), "clave-secreta", 1, 2)
-	if err == nil {
-		t.Fatal("se esperaba un error de red")
-	}
+	_, err := cliente.Actual(context.Background(), 1, 2)
+	extraerError[PeticionIQAirError](t, err)
 	if strings.Contains(err.Error(), "clave-secreta") {
 		t.Errorf("el error expone la clave: %v", err)
+	}
+}
+
+func TestLecturaDesdeConvierteLaHoraAEspana(t *testing.T) {
+	casos := []struct {
+		nombre   string
+		instante string
+		esperado Momento
+	}{
+		{"invierno", "2026-12-03T07:00:00.000Z", Momento{2026, time.December, 3, 8}},
+		{"verano con cambio de día", "2026-07-01T22:30:00.000Z", Momento{2026, time.July, 2, 0}},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			if momento := momentoDeLectura(t, caso.instante); momento != caso.esperado {
+				t.Errorf("momento %+v, esperado %+v", momento, caso.esperado)
+			}
+		})
+	}
+}
+
+func TestLecturaDesdeDevuelveRechazoSiLaClaveEsIncorrecta(t *testing.T) {
+	cuerpo := strings.NewReader(`{"status":"fail","data":{"message":"incorrect_api_key"}}`)
+	_, err := lecturaDesde(http.StatusForbidden, cuerpo)
+	rechazo := extraerError[RechazoIQAirError](t, err)
+	if rechazo.Codigo != http.StatusForbidden || rechazo.Mensaje != "incorrect_api_key" {
+		t.Errorf("rechazo: %+v", rechazo)
+	}
+}
+
+func TestLecturaDesdeDevuelveErrorSiLaRespuestaNoEsJSON(t *testing.T) {
+	_, err := lecturaDesde(http.StatusServiceUnavailable, strings.NewReader(`<html>Unicorn</html>`))
+	noValida := extraerError[RespuestaIQAirNoValidaError](t, err)
+	if noValida.Codigo != http.StatusServiceUnavailable {
+		t.Errorf("código: %d", noValida.Codigo)
+	}
+}
+
+func TestLecturaDesdeDevuelveErrorSiElMomentoNoEsValido(t *testing.T) {
+	_, err := lecturaDesde(http.StatusOK, cuerpoIQAir("ayer"))
+	momento := extraerError[MomentoIQAirNoValidoError](t, err)
+	if momento.Texto != "ayer" {
+		t.Errorf("texto: %q", momento.Texto)
 	}
 }
