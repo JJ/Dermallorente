@@ -2,177 +2,110 @@ package dermallorente
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"strconv"
+	"net/http/httptest"
+	"strings"
+	"testing"
 	"time"
-	_ "time/tzdata"
 )
 
-const (
-	urlBaseIQAir        = "https://api.airvisual.com/v2/nearest_city"
-	zonaIQAir           = "Europe/Madrid"
-	estadoCorrectoIQAir = "success"
-)
-
-type IndiceAQI uint16
-
-type Contaminante string
-
-type LecturaIQAir struct {
-	Momento     Momento
-	AQIUS       IndiceAQI
-	PrincipalUS Contaminante
-	AQICN       IndiceAQI
-	PrincipalCN Contaminante
+func cuerpoIQAir(instante string) *strings.Reader {
+	const plantilla = `{"status":"success","data":{"current":{"pollution":{"ts":%q,"aqius":42,"mainus":"p2","aqicn":15,"maincn":"p1"}}}}`
+	return strings.NewReader(fmt.Sprintf(plantilla, instante))
 }
 
-type ClienteIQAir struct {
-	Clave   string
-	URLBase string
-	HTTP    *http.Client
+func extraerError[E error](t *testing.T, err error) E {
+	t.Helper()
+	var objetivo E
+	if !errors.As(err, &objetivo) {
+		t.Fatalf("error %v, debería ser %T", err, objetivo)
+	}
+	return objetivo
 }
 
-type PeticionIQAirError struct {
-	Causa error
-}
-
-func (e PeticionIQAirError) Error() string {
-	return fmt.Sprintf("petición a IQAir fallida: %v", e.Causa)
-}
-
-func (e PeticionIQAirError) Unwrap() error {
-	return e.Causa
-}
-
-type RespuestaIQAirNoValidaError struct {
-	Codigo int
-	Causa  error
-}
-
-func (e RespuestaIQAirNoValidaError) Error() string {
-	return fmt.Sprintf("respuesta de IQAir %d no válida: %v", e.Codigo, e.Causa)
-}
-
-func (e RespuestaIQAirNoValidaError) Unwrap() error {
-	return e.Causa
-}
-
-type RechazoIQAirError struct {
-	Codigo  int
-	Mensaje string
-}
-
-func (e RechazoIQAirError) Error() string {
-	return fmt.Sprintf("IQAir rechazó la petición con código %d: %s", e.Codigo, e.Mensaje)
-}
-
-type MomentoIQAirNoValidoError struct {
-	Texto string
-	Causa error
-}
-
-func (e MomentoIQAirNoValidoError) Error() string {
-	return fmt.Sprintf("momento %q de IQAir no válido: %v", e.Texto, e.Causa)
-}
-
-func (e MomentoIQAirNoValidoError) Unwrap() error {
-	return e.Causa
-}
-
-type respuestaIQAir struct {
-	Status string `json:"status"`
-	Data   struct {
-		Message string `json:"message"`
-		Current struct {
-			Pollution struct {
-				Ts     string       `json:"ts"`
-				AQIUS  IndiceAQI    `json:"aqius"`
-				MainUS Contaminante `json:"mainus"`
-				AQICN  IndiceAQI    `json:"aqicn"`
-				MainCN Contaminante `json:"maincn"`
-			} `json:"pollution"`
-		} `json:"current"`
-	} `json:"data"`
-}
-
-func (c ClienteIQAir) Actual(ctx context.Context, latitud, longitud float64) (LecturaIQAir, error) {
-	peticion, err := http.NewRequestWithContext(ctx, http.MethodGet, c.direccion(latitud, longitud), nil)
+func momentoDeLectura(t *testing.T, instante string) Momento {
+	t.Helper()
+	lectura, err := lecturaDesde(http.StatusOK, cuerpoIQAir(instante))
 	if err != nil {
-		return LecturaIQAir{}, errorDePeticion(err)
+		t.Fatalf("error inesperado: %v", err)
 	}
-	resp, err := c.cliente().Do(peticion)
+	return lectura.Momento
+}
+
+func TestActualEnviaLaConsultaYDevuelveLaLectura(t *testing.T) {
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		consulta := r.URL.Query()
+		if consulta.Get("lat") != "37.1882" || consulta.Get("lon") != "-3.6067" || consulta.Get("key") != "clave" {
+			t.Errorf("consulta inesperada: %s", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"status":"success","data":{"current":{"pollution":{"ts":"2026-12-03T07:00:00.000Z","aqius":42,"mainus":"p2","aqicn":15,"maincn":"p1"}}}}`))
+	}))
+	defer servidor.Close()
+	cliente := ClienteIQAir{Clave: "clave", URLBase: servidor.URL}
+
+	lectura, err := cliente.Actual(context.Background(), 37.1882, -3.6067)
 	if err != nil {
-		return LecturaIQAir{}, errorDePeticion(err)
+		t.Fatalf("error inesperado: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	return lecturaDesde(resp.StatusCode, resp.Body)
+	esperada := LecturaIQAir{Momento{2026, time.December, 3, 8}, 42, "p2", 15, "p1"}
+	if lectura != esperada {
+		t.Errorf("lectura %+v, esperada %+v", lectura, esperada)
+	}
 }
 
-func (c ClienteIQAir) direccion(latitud, longitud float64) string {
-	consulta := url.Values{
-		"lat": {strconv.FormatFloat(latitud, 'f', -1, 64)},
-		"lon": {strconv.FormatFloat(longitud, 'f', -1, 64)},
-		"key": {c.Clave},
+func TestActualNoExponeLaClaveEnLosErroresDeRed(t *testing.T) {
+	servidor := httptest.NewServer(http.NotFoundHandler())
+	cliente := ClienteIQAir{Clave: "clave-secreta", URLBase: servidor.URL}
+	servidor.Close()
+
+	_, err := cliente.Actual(context.Background(), 1, 2)
+	extraerError[PeticionIQAirError](t, err)
+	if strings.Contains(err.Error(), "clave-secreta") {
+		t.Errorf("el error expone la clave: %v", err)
 	}
-	return c.urlBase() + "?" + consulta.Encode()
 }
 
-func (c ClienteIQAir) urlBase() string {
-	if c.URLBase == "" {
-		return urlBaseIQAir
+func TestLecturaDesdeConvierteLaHoraAEspana(t *testing.T) {
+	casos := []struct {
+		nombre   string
+		instante string
+		esperado Momento
+	}{
+		{"invierno", "2026-12-03T07:00:00.000Z", Momento{2026, time.December, 3, 8}},
+		{"verano con cambio de día", "2026-07-01T22:30:00.000Z", Momento{2026, time.July, 2, 0}},
 	}
-	return c.URLBase
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			if momento := momentoDeLectura(t, caso.instante); momento != caso.esperado {
+				t.Errorf("momento %+v, esperado %+v", momento, caso.esperado)
+			}
+		})
+	}
 }
 
-func (c ClienteIQAir) cliente() *http.Client {
-	if c.HTTP == nil {
-		return http.DefaultClient
+func TestLecturaDesdeDevuelveRechazoSiLaClaveEsIncorrecta(t *testing.T) {
+	cuerpo := strings.NewReader(`{"status":"fail","data":{"message":"incorrect_api_key"}}`)
+	_, err := lecturaDesde(http.StatusForbidden, cuerpo)
+	rechazo := extraerError[RechazoIQAirError](t, err)
+	if rechazo.Codigo != http.StatusForbidden || rechazo.Mensaje != "incorrect_api_key" {
+		t.Errorf("rechazo: %+v", rechazo)
 	}
-	return c.HTTP
 }
 
-func lecturaDesde(codigo int, cuerpo io.Reader) (LecturaIQAir, error) {
-	var respuesta respuestaIQAir
-	if err := json.NewDecoder(cuerpo).Decode(&respuesta); err != nil {
-		return LecturaIQAir{}, RespuestaIQAirNoValidaError{Codigo: codigo, Causa: err}
+func TestLecturaDesdeDevuelveErrorSiLaRespuestaNoEsJSON(t *testing.T) {
+	_, err := lecturaDesde(http.StatusServiceUnavailable, strings.NewReader(`<html>Unicorn</html>`))
+	noValida := extraerError[RespuestaIQAirNoValidaError](t, err)
+	if noValida.Codigo != http.StatusServiceUnavailable {
+		t.Errorf("código: %d", noValida.Codigo)
 	}
-	if respuesta.Status != estadoCorrectoIQAir {
-		return LecturaIQAir{}, RechazoIQAirError{Codigo: codigo, Mensaje: respuesta.Data.Message}
-	}
-	return respuesta.lectura()
 }
 
-func (r respuestaIQAir) lectura() (LecturaIQAir, error) {
-	p := r.Data.Current.Pollution
-	momento, err := momentoDe(p.Ts)
-	if err != nil {
-		return LecturaIQAir{}, err
+func TestLecturaDesdeDevuelveErrorSiElMomentoNoEsValido(t *testing.T) {
+	_, err := lecturaDesde(http.StatusOK, cuerpoIQAir("ayer"))
+	momento := extraerError[MomentoIQAirNoValidoError](t, err)
+	if momento.Texto != "ayer" {
+		t.Errorf("texto: %q", momento.Texto)
 	}
-	return LecturaIQAir{momento, p.AQIUS, p.MainUS, p.AQICN, p.MainCN}, nil
-}
-
-func momentoDe(texto string) (Momento, error) {
-	instante, err := time.Parse(time.RFC3339, texto)
-	if err != nil {
-		return Momento{}, MomentoIQAirNoValidoError{Texto: texto, Causa: err}
-	}
-	zona, err := time.LoadLocation(zonaIQAir)
-	if err != nil {
-		return Momento{}, MomentoIQAirNoValidoError{Texto: texto, Causa: err}
-	}
-	local := instante.In(zona)
-	return Momento{local.Year(), local.Month(), local.Day(), uint8(local.Hour())}, nil
-}
-
-func errorDePeticion(err error) PeticionIQAirError {
-	var errURL *url.Error
-	if errors.As(err, &errURL) {
-		err = errURL.Err
-	}
-	return PeticionIQAirError{Causa: err}
 }
