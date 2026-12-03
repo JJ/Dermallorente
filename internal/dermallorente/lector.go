@@ -5,16 +5,18 @@ import "io"
 type Magnitud string
 
 const (
-	MagnitudTemperatura Magnitud = "temperatura"
-	MagnitudHumedad     Magnitud = "humedad"
-	MagnitudIndiceUV    Magnitud = "indice_uv"
-	MagnitudCalidadAire Magnitud = "calidad_aire"
+	MagnitudTemperatura Magnitud = "Temperatura"
+	MagnitudHumedad     Magnitud = "Humedad"
+	MagnitudCalidadAire Magnitud = "CalidadAire"
+	MagnitudIndiceUV    Magnitud = "IndiceUV"
 )
 
+type ValorFuente float64
+
 type Dato struct {
-	Clave    ClaveSituacion
+	ClaveSituacion
 	Magnitud Magnitud
-	Valor    float64
+	Valor    ValorFuente
 }
 
 type Lector interface {
