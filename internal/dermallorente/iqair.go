@@ -50,7 +50,7 @@ func Actual(ctx context.Context, clave string, lat, lon float64) (Indice, error)
 	if err != nil {
 		return Indice{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	var r respuesta
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
