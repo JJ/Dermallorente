@@ -3,6 +3,7 @@ package dermallorente
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -36,6 +37,14 @@ type respuesta struct {
 	} `json:"data"`
 }
 
+func sinURL(err error) error {
+	var errURL *url.Error
+	if errors.As(err, &errURL) {
+		return fmt.Errorf("IQAir: %w", errURL.Err)
+	}
+	return err
+}
+
 func Actual(ctx context.Context, clave string, lat, lon float64) (Indice, error) {
 	consulta := url.Values{
 		"lat": {strconv.FormatFloat(lat, 'f', -1, 64)},
@@ -44,11 +53,11 @@ func Actual(ctx context.Context, clave string, lat, lon float64) (Indice, error)
 	}
 	peticion, err := http.NewRequestWithContext(ctx, http.MethodGet, urlBase+"?"+consulta.Encode(), nil)
 	if err != nil {
-		return Indice{}, err
+		return Indice{}, sinURL(err)
 	}
 	resp, err := http.DefaultClient.Do(peticion)
 	if err != nil {
-		return Indice{}, err
+		return Indice{}, sinURL(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
