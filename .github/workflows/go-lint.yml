@@ -1,4 +1,4 @@
-name: Go CI
+name: Go lint
 
 on:
   push:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  lint:
+  golangci:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -24,18 +24,3 @@ jobs:
         with:
           version: latest
           args: --timeout=5m ./...
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Run Go tests
-        run: go test ./... -cover
