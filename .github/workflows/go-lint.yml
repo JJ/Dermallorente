@@ -24,3 +24,6 @@ jobs:
         with:
           version: latest
           args: --timeout=5m ./...
+
+      - name: Run Go tests
+        run: go test ./...
