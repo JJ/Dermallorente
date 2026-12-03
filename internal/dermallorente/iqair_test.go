@@ -61,9 +61,9 @@ func TestActualNoExponeLaClaveEnLosErroresDeRed(t *testing.T) {
 	servidor.Close()
 
 	_, err := cliente.Actual(context.Background(), 1, 2)
-	extraerError[PeticionIQAirError](t, err)
-	if strings.Contains(err.Error(), "clave-secreta") {
-		t.Errorf("el error expone la clave: %v", err)
+	peticion := extraerError[PeticionIQAirError](t, err)
+	if strings.Contains(peticion.Error(), "clave-secreta") {
+		t.Errorf("el error expone la clave: %v", peticion)
 	}
 }
 
