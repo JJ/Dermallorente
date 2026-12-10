@@ -5,7 +5,15 @@ import (
 	_ "time/tzdata"
 )
 
-var zonaMadrid, _ = time.LoadLocation("Europe/Madrid")
+var zonaMadrid = cargarZonaMadrid()
+
+func cargarZonaMadrid() *time.Location {
+	zona, err := time.LoadLocation("Europe/Madrid")
+	if err != nil {
+		panic(err)
+	}
+	return zona
+}
 
 type Momento struct {
 	Año  int
