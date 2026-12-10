@@ -1,7 +1,5 @@
 module github.com/JJ/Dermallorente
 
-o 1.27.1
+go 1.27.1
 
-require( 
-    github.com/stretchr/testify
-)
+require github.com/stretchr/testify v1.11.1
