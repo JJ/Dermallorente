@@ -9,12 +9,12 @@ type Momento struct {
 	Hora uint8
 }
 
-func NewMomento(t time.Time) Momento {
-	t = t.UTC()
+func NewMomento(instante time.Time) Momento {
+	instante = instante.UTC()
 	return Momento{
-		Año:  t.Year(),
-		Mes:  t.Month(),
-		Dia:  t.Day(),
-		Hora: uint8(t.Hour()),
+		Año:  instante.Year(),
+		Mes:  instante.Month(),
+		Dia:  instante.Day(),
+		Hora: uint8(instante.Hour()),
 	}
 }
