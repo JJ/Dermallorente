@@ -131,3 +131,11 @@ func TestLectorAemetRechazaUnaHoraFueraDeRango(t *testing.T) {
 		t.Errorf("se esperaba HoraAemetFueraDeRangoError, se obtuvo %v", err)
 	}
 }
+func TestLectorAemetNoLeeLosDiasQueSoloTienenMaximaYMinima(t *testing.T) {
+	for _, dato := range leerMeteorologia(t) {
+		momento := dato.Momento
+		if momento.Dia > 13 || (momento.Dia == 13 && momento.Hora != 0) {
+			t.Errorf("el %d de noviembre solo tiene máxima y mínima, no debería haber dato a las %d", momento.Dia, momento.Hora)
+		}
+	}
+}
