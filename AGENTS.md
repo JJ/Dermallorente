@@ -66,6 +66,34 @@ in CI (`.github/workflows/go-lint.yml`).
   `%w` so that `errors.As`/`errors.Is` still work.
 - Do not ignore returned errors and do not `panic` for expected failures.
 
+## Tests: never put business logic in test files
+
+Tests check the behaviour of domain code. They must not contain that behaviour.
+
+- Test files (`_test.go`) may only hold test cases, fixtures loading and
+  small assertion helpers. They must not define domain types, constants,
+  validation rules, calculations or any other logic that belongs in
+  `internal/dermallorente`.
+- When writing tests for an issue and the code under test is missing
+  (a type, a function, a rule, a limit…), do not write it inside the test
+  file, not even as an unexported helper or a "temporary" stub.
+- When you detect that pattern, either because you were about to do it or
+  because existing or proposed tests already do it, stop and tell the
+  user:
+  - which piece of business logic is missing and where it is being
+    implemented in the test;
+  - why it cannot go there: a test that contains its own implementation
+    only tests itself, so it passes whatever the real code does; the
+    logic is not available to the rest of the program; it hides that the
+    issue is not actually implemented; and it duplicates the domain
+    model, which will drift from the real one;
+  - what to do instead: implement the logic in the domain package (in
+    this issue or in a new one), and keep the test calling that code. A
+    test that fails or does not compile because the code does not exist
+    yet is the correct, expected state.
+- Test data that is expected values (for example the known result for a
+  given input) is fine; the rule that computes it is not.
+
 ## General Go style
 
 - Code must be formatted with `gofmt` (tabs, not spaces).
