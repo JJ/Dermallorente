@@ -10,6 +10,7 @@ type Momento struct {
 }
 
 func NewMomento(instante time.Time) Momento {
+	instante = instante.UTC()
 	return Momento{
 		Año:  instante.Year(),
 		Mes:  instante.Month(),
