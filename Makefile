@@ -1,7 +1,9 @@
-.PHONY: build lint
+.PHONY: build lint test
 
 build:
 	go build ./...
 
 lint:
 	golangci-lint run --timeout 5m ./...
+test:
+	go test ./...

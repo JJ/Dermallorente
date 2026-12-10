@@ -1,4 +1,4 @@
-name: Go lint
+name: Go lint and test
 
 on:
   push:
@@ -26,4 +26,4 @@ jobs:
           args: --timeout=5m ./...
 
       - name: Run Go tests
-        run: go test ./...
+        run: make test 
