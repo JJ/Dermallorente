@@ -9,8 +9,7 @@ type Momento struct {
 	Hora uint8
 }
 
-func NewMomento(instante time.Time) Momento {
-	instante = instante.UTC()
+func momentoDeCalendario(instante time.Time) Momento {
 	return Momento{
 		Año:  instante.Year(),
 		Mes:  instante.Month(),
@@ -24,11 +23,11 @@ func (m Momento) instante() time.Time {
 }
 
 func (m Momento) valido() bool {
-	return NewMomento(m.instante()) == m
+	return momentoDeCalendario(m.instante()) == m
 }
 
 func (m Momento) siguiente() Momento {
-	return NewMomento(m.instante().Add(time.Hour))
+	return momentoDeCalendario(m.instante().Add(time.Hour))
 }
 
 func (m Momento) anteriorA(otro Momento) bool {

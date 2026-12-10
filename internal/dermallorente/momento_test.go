@@ -5,12 +5,20 @@ import (
 	"time"
 )
 
-func TestNewMomentoDescartaMinutosYSegundos(t *testing.T) {
-	instante := time.Date(2026, time.July, 15, 6, 45, 30, 0, time.UTC)
+func TestSiguienteAvanzaUnaHoraDeRelojElDiaDelCambioDeHora(t *testing.T) {
+	dosDeLaMadrugada := Momento{Año: 2026, Mes: time.October, Dia: 25, Hora: 2}
+	tresDeLaMadrugada := Momento{Año: 2026, Mes: time.October, Dia: 25, Hora: 3}
 
-	momento := NewMomento(instante)
+	if siguiente := dosDeLaMadrugada.siguiente(); siguiente != tresDeLaMadrugada {
+		t.Errorf("siguiente de %+v = %+v, se esperaba %+v", dosDeLaMadrugada, siguiente, tresDeLaMadrugada)
+	}
+}
 
-	if momento != enJulio(15, 6) {
-		t.Errorf("NewMomento(%v) = %+v, se esperaba %+v", instante, momento, enJulio(15, 6))
+func TestSiguienteCambiaDeMes(t *testing.T) {
+	ultimaHoraDeJulio := enJulio(31, 23)
+	primeraHoraDeAgosto := Momento{Año: ultimaHoraDeJulio.Año, Mes: time.August, Dia: 1, Hora: 0}
+
+	if siguiente := ultimaHoraDeJulio.siguiente(); siguiente != primeraHoraDeAgosto {
+		t.Errorf("siguiente de %+v = %+v, se esperaba %+v", ultimaHoraDeJulio, siguiente, primeraHoraDeAgosto)
 	}
 }
