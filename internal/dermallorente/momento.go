@@ -1,6 +1,11 @@
 package dermallorente
 
-import "time"
+import (
+	"time"
+	_ "time/tzdata"
+)
+
+var zonaMadrid, _ = time.LoadLocation("Europe/Madrid")
 
 type Momento struct {
 	Año  int
@@ -10,7 +15,7 @@ type Momento struct {
 }
 
 func NewMomento(instante time.Time) Momento {
-	instante = instante.UTC()
+	instante = instante.In(zonaMadrid)
 	return Momento{
 		Año:  instante.Year(),
 		Mes:  instante.Month(),

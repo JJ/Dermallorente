@@ -6,9 +6,9 @@ import (
 )
 
 func TestSituacionEn(t *testing.T) {
-	hora := time.Date(2026, time.December, 3, 14, 0, 0, 0, time.UTC)
+	hora := time.Date(2026, time.December, 3, 14, 0, 0, 0, zonaMadrid)
 	d := Dermallorente{situaciones: map[ClaveSituacion]SituacionClimatica{
-		{Zona: "18087", Momento: NewMomento(hora)}: {},
+		{Zona: "18087", Momento: Momento{Año: 2026, Mes: time.December, Dia: 3, Hora: 14}}: {},
 	}}
 
 	casos := map[string]struct {
@@ -16,10 +16,10 @@ func TestSituacionEn(t *testing.T) {
 		instante time.Time
 		existe   bool
 	}{
-		"misma hora":        {"18087", hora.Add(37 * time.Minute), true},
-		"hora siguiente":    {"18087", hora.Add(time.Hour), false},
-		"zona sin datos":    {"28079", hora, false},
-		"otra zona horaria": {"18087", hora.In(time.FixedZone("CET", 3600)), true},
+		"misma hora":     {"18087", hora.Add(37 * time.Minute), true},
+		"hora siguiente": {"18087", hora.Add(time.Hour), false},
+		"zona sin datos": {"28079", hora, false},
+		"mismo en UTC":   {"18087", hora.UTC(), true},
 	}
 
 	for nombre, caso := range casos {
