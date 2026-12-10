@@ -1,6 +1,9 @@
 package dermallorente
 
-import "fmt"
+import (
+	"fmt"
+	"iter"
+)
 
 type Franja struct {
 	Zona  CodigoMunicipio
@@ -37,10 +40,12 @@ func (f Franja) validar() error {
 	return nil
 }
 
-func (f Franja) momentos() []Momento {
-	var momentos []Momento
-	for m := f.Desde; !f.Hasta.anteriorA(m); m = m.siguiente() {
-		momentos = append(momentos, m)
+func (f Franja) momentos() iter.Seq[Momento] {
+	return func(visitar func(Momento) bool) {
+		for m := f.Desde; !f.Hasta.anteriorA(m); m = m.siguiente() {
+			if !visitar(m) {
+				return
+			}
+		}
 	}
-	return momentos
 }

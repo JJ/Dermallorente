@@ -20,7 +20,7 @@ func (d Dermallorente) CondicionesEn(franja Franja) (CondicionesFranja, error) {
 	}
 
 	var condiciones CondicionesFranja
-	for _, momento := range franja.momentos() {
+	for momento := range franja.momentos() {
 		situacion, existe := d.situaciones[ClaveSituacion{Zona: franja.Zona, Momento: momento}]
 		if !existe {
 			condiciones.SinDatos = append(condiciones.SinDatos, momento)
